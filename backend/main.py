@@ -5,6 +5,7 @@ from pathlib import Path
 from datetime import datetime
 import sqlite3
 import requests
+import os
 
 app = FastAPI(title="IDEA DNA AI Engine")
 
@@ -19,8 +20,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-LM_STUDIO_URL = "http://127.0.0.1:1234/v1/chat/completions"
-MODEL_NAME = "lfm3-1.7b"
+GEMINI_API_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/"
+    "models/gemini-3.8-flash:generateContent"
+)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 DATABASE_PATH = Path(__file__).parent / "idea_dna.db"
 
@@ -74,17 +78,27 @@ create_database()
 
 # AI CONNECTION
 
+# AI CONNECTION - GOOGLE GEMINI
+
 def ask_ai(prompt):
+
+    if not GEMINI_API_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="Gemini API key is missing. Configure GEMINI_API_KEY."
+        )
 
     try:
         response = requests.post(
-            LM_STUDIO_URL,
+            GEMINI_API_URL,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": GEMINI_API_KEY
+            },
             json={
-                "model": MODEL_NAME,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
+                "system_instruction": {
+                    "parts": [{
+                        "text": (
                             "You are IDEA DNA, an expert creative "
                             "innovation, product design and invention "
                             "evaluation AI. Understand the real-world "
@@ -93,35 +107,48 @@ def ask_ai(prompt):
                             "with biological DNA. Give practical, clear "
                             "and realistic answers."
                         )
-                    },
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ],
-                "temperature": 0.4
+                    }]
+                },
+                "contents": [{
+                    "parts": [{
+                        "text": prompt
+                    }]
+                }],
+                "generationConfig": {
+                    "temperature": 0.4
+                }
             },
             timeout=180
         )
 
         response.raise_for_status()
 
-        return response.json()["choices"][0]["message"]["content"]
+        data = response.json()
 
-    except requests.exceptions.RequestException:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Could not connect to LM Studio. "
-                "Check whether the AI model and server are running."
-            )
-        )
+        return data["candidates"][0]["content"]["parts"][0]["text"]
 
-    except (KeyError, IndexError, ValueError):
+    except requests.exceptions.HTTPError as error:
+        print("Gemini API error:", response.text)
+
         raise HTTPException(
             status_code=502,
-            detail="The AI server returned an invalid response."
+            detail="Gemini API request failed. Check your API key and API access."
         )
+
+    except requests.exceptions.RequestException as error:
+        print("Gemini connection error:", str(error))
+
+        raise HTTPException(
+            status_code=503,
+            detail="Could not connect to Gemini. Please try again."
+        )
+
+    except (KeyError, IndexError, ValueError, TypeError):
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini returned an invalid response."
+        )
+
 
 
 # HOME
