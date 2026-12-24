@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { jsPDF } from "jspdf";
 import "./App.css";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = "https://idea-dna.onrender.com";
 
 function getInventionName(text, fallback) {
   const match = text.match(
