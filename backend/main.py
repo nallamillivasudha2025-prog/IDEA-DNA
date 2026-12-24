@@ -96,7 +96,7 @@ def ask_ai(prompt):
                 "x-goog-api-key": GEMINI_API_KEY
             },
             json={
-                "system_instruction": {
+                "systemInstruction": {
                     "parts": [{
                         "text": (
                             "You are IDEA DNA, an expert creative "
